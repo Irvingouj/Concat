@@ -882,8 +882,8 @@ component Processor inherits VerticalLayout {
 
         Text {
             text: root.note;
-            color: Theme.fg-dim;
-            font-size: Theme.fs-sm;
+            color: Theme.fg-muted;
+            font-size: Theme.fs-prose;
             wrap: word-wrap;
         }
     }
@@ -1471,16 +1471,10 @@ export component VideoPanel inherits VerticalLayout {
     in property <[ColourKnobData]> colours;
     /// The chain's choices: the key's view among them.
     in property <[ChainChoiceData]> choices;
-    /// Fit and Fill under Transform, and the clip's Background section:
-    /// the desk's. A phone has them on a Canvas sheet of their own.
-    in property <bool> canvas: true;
     /// The custom cutout's brush; see Editor.
     in property <int> brush-tool;
     in property <float> brush-size;
     in property <bool> painting;
-    /// Whether the Mask section is here: the phone gives the mask a tool
-    /// and a sheet of its own instead.
-    in property <bool> mask-section: true;
     /// Speed at the foot of Transform, a section with it rather than one
     /// at the bottom of the tab: where a clip sits, how big and how fast
     /// are what a cut is set up with first. A still has no rate.
@@ -1741,7 +1735,7 @@ export component VideoPanel inherits VerticalLayout {
             // The picture sized to the frame in one press: the whole of it
             // inside, or the frame covered - what a landscape shot in a
             // vertical cut needs one way or the other.
-            if root.canvas && Backdrop.can-frame: Row {
+            if Backdrop.can-frame: Row {
                 label: I18n.t("common.size");
                 Button {
                     label: I18n.t("clipInspector.fit");
@@ -1769,7 +1763,7 @@ export component VideoPanel inherits VerticalLayout {
     // What fills the frame where this picture does not reach: the
     // timeline's background, or one of the clip's own. Only on the lowest
     // picture lane, which is where a background is drawn.
-    if root.canvas && Backdrop.clip-has: Section {
+    if Backdrop.clip-has: Section {
         canvas := SectionHeader {
             title: I18n.t("phone.canvas");
             collapsible: true;
@@ -2149,8 +2143,7 @@ export component VideoPanel inherits VerticalLayout {
     // mode - add, subtract, intersect, or cut nothing and wait for a layer
     // or an effect. Each number keys on the mask itself. Drawn on the
     // picture as it is seen, so they move with the clip.
-    if root.mask-section
-        && (root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image): Section {
+    if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image: Section {
         mask-header := SectionHeader {
             title: I18n.t("mask.title");
             collapsible: true;
@@ -3500,3 +3493,89 @@ export component FilterPanel inherits VerticalLayout {
 // The catalogues. Data only: the stack renders whatever params a preset
 // declares, so adding a processor is one entry here and no change to the
 // panel. The ids are written into project files, so they are stable forever.
+
+/// A file's beats, under its Treatments. The header's switch turns them on
+/// for this file alone - listened to, marked along its clips, snapped to
+/// when the timeline snaps - and off, the default. On: the tempo heard,
+/// which beats the marks are, and Cut on beats, which splits the clips
+/// over the song at each mark. Marks follow the zoom unless Marks names a
+/// beat: a song's beats are many, and a wall of ticks reads as nothing.
+export component BeatsPanel inherits VerticalLayout {
+    /// "131 BPM", or empty while there is none to show.
+    in property <string> tempo;
+    /// What stands in the Tempo row's place: listening, or no beat found.
+    in property <string> note;
+    in property <bool> on;
+    in property <int> marks;
+
+    callback on-changed(on: bool);
+    callback marks-changed(index: int);
+    callback cut();
+
+    Section {
+        SectionHeader {
+            title: I18n.t("beats.title");
+            switchable: true;
+            on: root.on;
+            switched(on) => { root.on-changed(on); }
+        }
+
+        if !root.on: SectionBody {
+            Note { text: I18n.t("beats.offNote"); }
+        }
+
+        if root.on: SectionBody {
+            // The tempo as a value, like every other row's: its name on
+            // the left, the number on the right.
+            if root.tempo != "": HorizontalLayout {
+                padding-left: Theme.pad;
+                padding-right: Theme.pad;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Text {
+                    text: I18n.t("beats.tempoLabel");
+                    color: Theme.fg-dim;
+                    font-size: Theme.fs;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.tempo;
+                    color: Theme.fg;
+                    font-size: Theme.fs;
+                    font-family: Theme.font-technical;
+                }
+            }
+            if root.tempo == "" && root.note != "": Note { text: root.note; }
+            Subhead { title: I18n.t("beats.marks"); }
+            HorizontalLayout {
+                padding-left: Theme.pad;
+                padding-right: Theme.pad;
+                SegmentedControl {
+                    options: [
+                        I18n.t("beats.marksZoom"),
+                        I18n.t("beats.marksEvery"),
+                        I18n.t("beats.marksSecond"),
+                        I18n.t("beats.marksBar"),
+                    ];
+                    // A press assigns `current` inside the control; the
+                    // property follows the preference back.
+                    property <int> shown: root.marks;
+                    current: self.shown;
+                    changed shown => { self.current = self.shown; }
+                    changed(index) => { root.marks-changed(index); }
+                }
+            }
+            HorizontalLayout {
+                padding-left: Theme.pad;
+                padding-right: Theme.pad;
+                padding-top: 6px;
+                Button {
+                    label: I18n.t("beats.cut");
+                    block: true;
+                    clicked => { root.cut(); }
+                }
+            }
+            Note { text: I18n.t("beats.cutNote"); }
+        }
+    }
+}

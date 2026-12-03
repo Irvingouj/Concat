@@ -216,8 +216,8 @@ use libc::localeconv;
 /// nothing (#762). Concat never sets the locale itself; this undoes it
 /// whoever did. One `localeconv` read when nothing is wrong. On Windows
 /// the program and FFmpeg's DLLs share the UCRT's one locale, so setting
-/// it here sets it for them. Android's and iOS's C libraries take the
-/// same calls; Android's has no locale but C's, so there it never acts.
+/// it here sets it for them. Android's C library takes the same calls and
+/// has no locale but C's, so there it never acts.
 pub(crate) fn keep_c_numbers() -> bool {
     #[cfg(any(unix, windows))]
     {
@@ -343,12 +343,7 @@ fn start_of(stream: &ffmpeg::format::stream::Stream<'_>) -> Option<Rational> {
 /// picture is no part of the timeline, and a stream that does not say
 /// where it starts says nothing.
 pub(crate) fn origin(input: &ffmpeg::format::context::Input) -> Rational {
-    use ffmpeg::format::stream::Disposition;
-    let picture = input
-        .streams()
-        .best(ffmpeg::media::Type::Video)
-        .filter(|stream| !stream.disposition().contains(Disposition::ATTACHED_PIC))
-        .and_then(|stream| start_of(&stream));
+    let picture = picture(input).and_then(|stream| start_of(&stream));
     picture
         .or_else(|| {
             input
@@ -358,6 +353,23 @@ pub(crate) fn origin(input: &ffmpeg::format::context::Input) -> Rational {
                 .min()
         })
         .unwrap_or(Rational::ZERO)
+}
+
+/// The file's picture: its best video stream, unless that is a cover.
+///
+/// A song's album art, an MP3's ID3 picture or an M4A's `covr`, reaches
+/// FFmpeg as a video stream of one frame marked as an attached picture.
+/// It is the file's artwork, not footage: read as the picture, it made the
+/// song a video clip whose frame was its cover, drawn in the preview and
+/// the export alike (#730).
+pub(crate) fn picture<'a>(
+    input: &'a ffmpeg::format::context::Input,
+) -> Option<ffmpeg::format::stream::Stream<'a>> {
+    use ffmpeg::format::stream::Disposition;
+    input
+        .streams()
+        .best(ffmpeg::media::Type::Video)
+        .filter(|stream| !stream.disposition().contains(Disposition::ATTACHED_PIC))
 }
 
 /// Seconds in `AV_TIME_BASE` units, which is what container-level seeks take.
@@ -575,7 +587,7 @@ pub(crate) fn displayed(
 /// The platform's own AAC decoder, where FFmpeg wraps one: Apple's
 /// AudioToolbox and Android's MediaCodec, whose makers license AAC. Windows
 /// and Linux have none in FFmpeg, and decode on FFmpeg's.
-const PLATFORM_AAC: Option<&str> = if cfg!(any(target_os = "macos", target_os = "ios")) {
+const PLATFORM_AAC: Option<&str> = if cfg!(target_os = "macos") {
     Some("aac_at")
 } else if cfg!(target_os = "android") {
     Some("aac_mediacodec")
